@@ -109,15 +109,25 @@ class MissionController:
         return self.tol_m3 >= 0.1
 
     @property
+    def is_config_b_m3(self) -> bool:
+        return self.tol_m3 <= 1e-4
+
+    @property
     def is_config_a_m7(self) -> bool:
-        return self.step_h_m7 >= 1.0
+        return self.step_h_m7 >= 1.5
+
+    @property
+    def is_config_b_m7(self) -> bool:
+        return self.step_h_m7 <= 0.1
 
     @property
     def mode_summary(self) -> str:
-        m3_tag = "A" if self.is_config_a_m3 else "B"
-        m7_tag = "A" if self.is_config_a_m7 else "B"
-        if m3_tag == m7_tag:
-            return f"PAKET {m3_tag} ({'Kasar' if m3_tag == 'A' else 'Presisi'})"
+        m3_tag = "A" if self.is_config_a_m3 else ("B" if self.is_config_b_m3 else "M")
+        m7_tag = "A" if self.is_config_a_m7 else ("B" if self.is_config_b_m7 else "M")
+        if m3_tag == "A" and m7_tag == "A":
+            return "PAKET A (Kasar)"
+        if m3_tag == "B" and m7_tag == "B":
+            return "PAKET B (Presisi)"
         return f"M3:{m3_tag} · M7:{m7_tag}"
 
     @property

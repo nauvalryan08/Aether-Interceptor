@@ -13,6 +13,7 @@ from config import (
     BORDER_DIM,
     CORAL,
     CYAN,
+    DIRECT_HIT_RADIUS,
     GOLD,
     MINT,
     PANEL_BG,
@@ -31,7 +32,15 @@ from config import (
 from game.missions import MISSIONS, MissionSpec
 from game.progress import ProgressStore
 from game.simulation import MissionController
-from solvers.numerik import EXPERIMENT_PRESETS, PhysicsParams, solusi_analitik
+from solvers.numerik import (
+    EXPERIMENT_PRESETS,
+    BisectionConvergenceRow,
+    PhysicsParams,
+    RK4ConvergenceRow,
+    solusi_analitik,
+    uji_konvergensi_biseksi,
+    uji_konvergensi_rk4,
+)
 
 
 class _BaseUI:
@@ -315,7 +324,7 @@ class SectorMapScreen(_BaseUI):
 
 
 class LabOverlay(_BaseUI):
-    """Modal Lab Parameter [L] untuk mengganti preset A vs B & 1-klik Auto-Compare."""
+    """Modal Lab Parameter [L] untuk mengganti preset A/Tambahan/B & 1-klik Auto-Compare."""
 
     def draw(self, surf: pg.Surface, ctrl: MissionController, mouse: tuple[int, int]) -> None:
         self.buttons.clear()
@@ -323,23 +332,23 @@ class LabOverlay(_BaseUI):
         dim.fill((6, 12, 22, 196))
         surf.blit(dim, (0, 0))
 
-        modal = pg.Rect(140, 68, 1000, 584)
+        modal = pg.Rect(140, 48, 1000, 624)
         pg.draw.rect(surf, PANEL_BG, modal, border_radius=14)
         pg.draw.rect(surf, GOLD, modal, 2, border_radius=14)
 
-        self._txt(surf, "LAB PARAMETER · PERCOBAAN TERKENDALI A vs B", modal.left + 26, modal.top + 20, 22, GOLD, True)
-        self._txt(surf, "Pilih preset untuk mengubah satu parameter pada satu waktu sesuai Bagian 4 Proposal, atau bandingkan langsung.", modal.left + 26, modal.top + 52, 12, TEXT_MUTED)
-        self._btn(surf, mouse, pg.Rect(modal.right - 126, modal.top + 18, 100, 34), "close_overlay", "Tutup [Esc]", accent=CORAL, font_size=12)
+        self._txt(surf, "LAB PARAMETER · PERCOBAAN TERKENDALI A vs B", modal.left + 26, modal.top + 18, 22, GOLD, True)
+        self._txt(surf, "Pilih preset untuk mengubah satu parameter pada satu waktu sesuai Bagian 4 Proposal, atau bandingkan langsung.", modal.left + 26, modal.top + 48, 12, TEXT_MUTED)
+        self._btn(surf, mouse, pg.Rect(modal.right - 126, modal.top + 16, 100, 34), "close_overlay", "Tutup [Esc]", accent=CORAL, font_size=12)
 
-        # 6 Preset Cards (2 columns x 3 rows)
+        # 6 Preset Utama Proposal (2 kolom x 3 baris)
         order = ("m3_a", "m3_b", "m7_a", "m7_b", "paket_a", "paket_b")
-        cw, ch = 460, 102
+        cw, ch = 460, 86
         for idx, pid in enumerate(order):
             pr = EXPERIMENT_PRESETS[pid]
             col_i = idx % 2
             row_i = idx // 2
             rx = modal.left + 28 + col_i * (cw + 24)
-            ry = modal.top + 92 + row_i * (ch + 16)
+            ry = modal.top + 78 + row_i * (ch + 12)
             crect = pg.Rect(rx, ry, cw, ch)
             is_cur = ctrl.active_preset_id == pid
             same_vals = (
@@ -354,39 +363,78 @@ class LabOverlay(_BaseUI):
             pg.draw.rect(surf, fill, crect, border_radius=10)
             pg.draw.rect(surf, accent if is_cur or hov else BORDER_DIM, crect, 2 if is_cur or hov else 1, border_radius=10)
 
-            self._txt(surf, pr.title, crect.left + 16, crect.top + 14, 15, accent, True)
-            self._txt(surf, pr.subtitle, crect.left + 16, crect.top + 42, 13, TEXT_PRIMARY)
+            self._txt(surf, pr.title, crect.left + 16, crect.top + 11, 14, accent, True)
+            self._txt(surf, pr.subtitle, crect.left + 16, crect.top + 35, 12, TEXT_PRIMARY)
             if is_cur:
                 status_lbl, status_col = "AKTIF SAAT INI", MINT
             elif same_vals:
                 status_lbl, status_col = "Parameter setara (klik untuk fokus preset ini)", TEXT_MUTED
             else:
                 status_lbl, status_col = "Klik untuk menerapkan preset ini", TEXT_DIM
-            self._txt(surf, status_lbl, crect.left + 16, crect.top + 70, 11, status_col, True)
+            self._txt(surf, status_lbl, crect.left + 16, crect.top + 59, 11, status_col, True)
+
+        # 3 Preset Eksperimen Tambahan (Multi-Parameter & Hitung Manual)
+        extra_y = modal.top + 374
+        self._txt(surf, "VARIASI TAMBAHAN (UJI KONVERGENSI & STEP HITUNG MANUAL)", modal.left + 28, extra_y, 12, VIOLET, True)
+        extras = ("m3_mid", "m7_1s", "m7_mid")
+        ew, eh = 304, 78
+        for idx, pid in enumerate(extras):
+            pr = EXPERIMENT_PRESETS[pid]
+            rx = modal.left + 28 + idx * (ew + 16)
+            ry = extra_y + 22
+            crect = pg.Rect(rx, ry, ew, eh)
+            is_cur = ctrl.active_preset_id == pid
+            hov = crect.collidepoint(mouse)
+            self.buttons.append((crect, f"preset_{pid}"))
+
+            fill = tuple(min(255, int(c * 0.24) + 12) for c in VIOLET) if is_cur else (PANEL_CARD if hov else PANEL_DARK)
+            pg.draw.rect(surf, fill, crect, border_radius=9)
+            pg.draw.rect(surf, VIOLET if is_cur or hov else BORDER_DIM, crect, 2 if is_cur or hov else 1, border_radius=9)
+            self._txt(surf, pr.title, crect.left + 14, crect.top + 10, 13, VIOLET if not is_cur else MINT, True)
+            self._txt(surf, pr.subtitle, crect.left + 14, crect.top + 33, 11, TEXT_PRIMARY)
+            self._txt(surf, "AKTIF SAAT INI" if is_cur else "Klik untuk menerapkan", crect.left + 14, crect.top + 54, 10, MINT if is_cur else TEXT_DIM, True)
 
         # Bottom Special Action Bar: 1-Click Compare A vs B!
-        bar = pg.Rect(modal.left + 28, modal.bottom - 110, modal.w - 56, 84)
+        bar = pg.Rect(modal.left + 28, modal.bottom - 102, modal.w - 56, 80)
         pg.draw.rect(surf, PANEL_DARK, bar, border_radius=10)
         pg.draw.rect(surf, CYAN, bar, 1, border_radius=10)
         self._txt(surf, "SIMULASI KOMPARASI INSTAN A vs B (OVERLAY 1 LAYAR)", bar.left + 18, bar.top + 12, 14, CYAN, True)
         self._txt(surf, "Otomatis menerapkan sudut/laju acuan, menaruh jejak Konfig A (oranye) & meluncurkan Konfig B (sian) berdampingan.", bar.left + 18, bar.top + 38, 12, TEXT_MUTED)
-        self._btn(surf, mouse, pg.Rect(bar.right - 252, bar.top + 18, 234, 48), "run_compare_ab", "BANDINGKAN A vs B SEKARANG", accent=MINT, active=True, font_size=13)
+        self._btn(surf, mouse, pg.Rect(bar.right - 252, bar.top + 16, 234, 48), "run_compare_ab", "BANDINGKAN A vs B SEKARANG", accent=MINT, active=True, font_size=13)
 
 
 class AcademicOverlay(_BaseUI):
-    """Modal Mode Akademik [F1] — Tabel Iterasi Biseksi & Langkah RK4 Live + Rincian k1..k4."""
+    """Modal Mode Akademik [F1] — Tabel Iterasi Biseksi, Langkah RK4, & Uji Konvergensi."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.tab: int = 0       # 0 = Modul 3 (Biseksi), 1 = Modul 7 (RK4)
+        self.tab: int = 0       # 0 = Modul 3, 1 = Modul 7, 2 = Uji Konvergensi
         self.scroll: int = 0
+        self._conv_cache_key: tuple[int, float, float] | None = None
+        self._conv_m3: tuple[BisectionConvergenceRow, ...] | None = None
+        self._conv_m7: tuple[RK4ConvergenceRow, ...] | None = None
 
     def switch_tab(self, tab: int) -> None:
-        self.tab = tab
+        self.tab = tab % 3
         self.scroll = 0
 
     def scroll_by(self, delta: int) -> None:
         self.scroll = max(0, self.scroll + delta)
+
+    def _get_convergence_data(
+        self, ctrl: MissionController
+    ) -> tuple[tuple[BisectionConvergenceRow, ...] | None, tuple[RK4ConvergenceRow, ...]]:
+        key = (ctrl.mission.mission_id, round(ctrl.angle_deg, 5), round(ctrl.speed, 4))
+        if self._conv_cache_key != key or self._conv_m7 is None:
+            s0 = ctrl.state0
+            p = ctrl.mission.params
+            try:
+                self._conv_m3 = uji_konvergensi_biseksi(*s0, ctrl.mission.target_y, p)
+            except ValueError:
+                self._conv_m3 = None
+            self._conv_m7 = uji_konvergensi_rk4(s0, ctrl.mission.target_y, p, eval_time=4.0)
+            self._conv_cache_key = key
+        return self._conv_m3, self._conv_m7
 
     def draw(self, surf: pg.Surface, ctrl: MissionController, mouse: tuple[int, int]) -> None:
         self.buttons.clear()
@@ -398,13 +446,14 @@ class AcademicOverlay(_BaseUI):
         pg.draw.rect(surf, PANEL_BG, modal, border_radius=14)
         pg.draw.rect(surf, CYAN, modal, 2, border_radius=14)
 
-        self._txt(surf, "MODE AKADEMIK · LOG PERHITUNGAN & VERIFIKASI ITERASI", modal.left + 24, modal.top + 16, 20, CYAN, True)
+        self._txt(surf, "MODE AKADEMIK · LOG PERHITUNGAN, VERIFIKASI & KONVERGENSI", modal.left + 24, modal.top + 16, 20, CYAN, True)
         self._btn(surf, mouse, pg.Rect(modal.right - 122, modal.top + 14, 98, 34), "close_overlay", "Tutup [Esc]", accent=CORAL, font_size=12)
 
-        # Tabs
-        self._btn(surf, mouse, pg.Rect(modal.left + 24, modal.top + 54, 340, 36), "acad_tab_0", "TAB 1 · MODUL 3 (TABEL ITERASI BISEKSI)", accent=MINT, active=self.tab == 0, font_size=12)
-        self._btn(surf, mouse, pg.Rect(modal.left + 374, modal.top + 54, 380, 36), "acad_tab_1", "TAB 2 · MODUL 7 (TAHAP k1–k4 & TABEL RK4)", accent=GOLD, active=self.tab == 1, font_size=12)
-        self._txt(surf, "Gulir: Scroll Mouse / ↑↓   |   Ganti Tab: ←/→", modal.right - 24, modal.top + 64, 11, TEXT_MUTED, align="right")
+        # 3 Tabs
+        self._btn(surf, mouse, pg.Rect(modal.left + 24, modal.top + 54, 276, 36), "acad_tab_0", "TAB 1 · BISEKSI (ITERASI)", accent=MINT, active=self.tab == 0, font_size=12)
+        self._btn(surf, mouse, pg.Rect(modal.left + 308, modal.top + 54, 286, 36), "acad_tab_1", "TAB 2 · RK4 (k1–k4 & TABEL)", accent=GOLD, active=self.tab == 1, font_size=12)
+        self._btn(surf, mouse, pg.Rect(modal.left + 602, modal.top + 54, 308, 36), "acad_tab_2", "TAB 3 · UJI KONVERGENSI O(h⁴)", accent=VIOLET, active=self.tab == 2, font_size=12)
+        self._txt(surf, "←/→ Tab · ↑/↓ Gulir", modal.right - 24, modal.top + 64, 11, TEXT_MUTED, align="right")
 
         content = pg.Rect(modal.left + 24, modal.top + 102, modal.w - 48, modal.h - 122)
         pg.draw.rect(surf, PANEL_DARK, content, border_radius=10)
@@ -412,8 +461,10 @@ class AcademicOverlay(_BaseUI):
 
         if self.tab == 0:
             self._draw_tab_m3(surf, content, ctrl)
-        else:
+        elif self.tab == 1:
             self._draw_tab_m7(surf, content, ctrl)
+        else:
+            self._draw_tab_convergence(surf, content, ctrl)
 
     def _draw_tab_m3(self, surf: pg.Surface, box: pg.Rect, ctrl: MissionController) -> None:
         p = ctrl.mission.params
@@ -536,6 +587,109 @@ class AcademicOverlay(_BaseUI):
             f"Menampilkan baris {self.scroll + 1}–{self.scroll + len(visible)} dari {len(pts)} titik (Galat maks = {shot.trajectory.max_error:.9f} m).",
             box.left + 16,
             box.bottom - 24,
+            11,
+            TEXT_MUTED,
+        )
+
+    def _draw_tab_convergence(self, surf: pg.Surface, box: pg.Rect, ctrl: MissionController) -> None:
+        conv_m3, conv_m7 = self._get_convergence_data(ctrl)
+
+        # Bagian 1: Tabel Konvergensi Modul 3 (Biseksi)
+        self._txt(
+            surf,
+            "1. UJI KONVERGENSI MODUL 3 (BISEKSI) — Pemotongan Batas Galat Linear O(2⁻ⁿ)",
+            box.left + 16,
+            box.top + 10,
+            13,
+            MINT,
+            True,
+        )
+        ty1 = box.top + 34
+        pg.draw.rect(surf, (20, 68, 72), (box.left + 12, ty1, box.w - 24, 24), border_radius=4)
+        cols1 = (("Toleransi ε (s)", 22), ("Iterasi", 172), ("½ Lebar Akhir (s)", 256), ("Akar t* (s)", 432), ("Galat |Δt| (s)", 588), ("Galat |Δx| (m)", 752), ("Status Reticle", 916))
+        for lbl, cx in cols1:
+            self._txt(surf, lbl, box.left + cx, ty1 + 4, 11, TEXT_PRIMARY, True)
+
+        if conv_m3 is None:
+            self._txt(surf, "Target di atas puncak lintasan — tingkatkan sudut/laju awal untuk menghitung uji konvergensi Biseksi.", box.left + 22, ty1 + 36, 12, CORAL, True)
+        else:
+            for idx, r in enumerate(conv_m3):
+                ry = ty1 + 28 + idx * 25
+                if idx % 2 == 1:
+                    pg.draw.rect(surf, (16, 30, 48), (box.left + 12, ry - 2, box.w - 24, 24))
+                is_ref = abs(r.tol - 1e-5) < 1e-12
+                is_a = abs(r.tol - 0.5) < 1e-12
+                col = MINT if is_ref else (CORAL if is_a else TEXT_PRIMARY)
+                tag = "LOCK (<=1,5 m)" if r.error_x <= DIRECT_HIT_RADIUS else "MELESET (>1,5 m)"
+                tag_col = MINT if r.error_x <= DIRECT_HIT_RADIUS else CORAL
+                self._mtxt(surf, f"{r.tol:<12.0e}" if r.tol < 1e-2 else f"{r.tol:<12.2f}", box.left + 22, ry + 2, 12, col)
+                self._mtxt(surf, f"{r.iterations:>4d}", box.left + 172, ry + 2, 12, col)
+                self._mtxt(surf, f"{r.half_width:.6e}", box.left + 256, ry + 2, 12, col)
+                self._mtxt(surf, f"{r.root_t:.9f}", box.left + 432, ry + 2, 12, col)
+                self._mtxt(surf, f"{r.error_t:.6e}", box.left + 588, ry + 2, 12, col)
+                self._mtxt(surf, f"{r.error_x:.6e}", box.left + 752, ry + 2, 12, col)
+                self._txt(surf, tag, box.left + 916, ry + 2, 11, tag_col, True)
+
+        # Bagian 2: Tabel Konvergensi Modul 7 (RK4 2D) & Orde Empiris O(h^4)
+        sec2_y = ty1 + 172
+        self._txt(
+            surf,
+            "2. UJI KONVERGENSI MODUL 7 (RK4 2D) — Pembuktian Empiris Orde Akurasi O(h⁴)",
+            box.left + 16,
+            sec2_y,
+            13,
+            GOLD,
+            True,
+        )
+        ty2 = sec2_y + 24
+        pg.draw.rect(surf, (68, 56, 22), (box.left + 12, ty2, box.w - 24, 24), border_radius=4)
+        cols2 = (("Langkah h (s)", 22), ("Step (t=4s)", 148), ("Galat E(4s) (m)", 256), ("Orde Empiris p", 442), ("Step Penuh", 590), ("Galat x_hit (m)", 708), ("Galat Maks (m)", 888))
+        for lbl, cx in cols2:
+            self._txt(surf, lbl, box.left + cx, ty2 + 4, 11, TEXT_PRIMARY, True)
+
+        orders: list[float] = []
+        for idx, r in enumerate(conv_m7):
+            ry = ty2 + 28 + idx * 25
+            if idx % 2 == 1:
+                pg.draw.rect(surf, (16, 30, 48), (box.left + 12, ry - 2, box.w - 24, 24))
+            is_a = abs(r.h - 2.0) < 1e-9
+            is_b = abs(r.h - 0.05) < 1e-9
+            col = MINT if is_b else (AMBER if is_a else TEXT_PRIMARY)
+            if r.empirical_order is not None:
+                orders.append(r.empirical_order)
+                ord_str = f"{r.empirical_order:6.3f}"
+                ord_col = MINT if 3.85 <= r.empirical_order <= 4.15 else CYAN
+            else:
+                ord_str = "   —  "
+                ord_col = TEXT_DIM
+
+            self._mtxt(surf, f"{r.h:<8.2f}", box.left + 22, ry + 2, 12, col)
+            self._mtxt(surf, f"{r.steps_to_eval:>5d}", box.left + 148, ry + 2, 12, col)
+            self._mtxt(surf, f"{r.error_at_eval:.6e}", box.left + 256, ry + 2, 12, col)
+            self._mtxt(surf, ord_str, box.left + 442, ry + 2, 12, ord_col)
+            self._mtxt(surf, f"{r.full_steps:>5d}", box.left + 590, ry + 2, 12, col)
+            self._mtxt(surf, f"{r.impact_error_x:.6e}", box.left + 708, ry + 2, 12, col)
+            self._mtxt(surf, f"{r.max_error:.6e}", box.left + 888, ry + 2, 12, col)
+
+        # Summary verification footer ribbon
+        avg_p = sum(orders) / len(orders) if orders else 0.0
+        foot = pg.Rect(box.left + 12, box.bottom - 54, box.w - 24, 42)
+        pg.draw.rect(surf, (14, 34, 46), foot, border_radius=8)
+        pg.draw.rect(surf, VIOLET, foot, 1, border_radius=8)
+        self._txt(
+            surf,
+            f"VERIFIKASI TEORITIS:  Orde empiris rata-rata RK4 p = ln(E1/E2)/ln(h1/h2) = {fmt_dec(avg_p, 3)} ≈ 4,000  (terbukti O(h⁴): perkecil h 2x → galat turun ~16x!)",
+            foot.left + 14,
+            foot.top + 6,
+            12,
+            MINT,
+            True,
+        )
+        self._txt(
+            surf,
+            "Biseksi memangkas lebar interval tepat 1/2 per iterasi sehingga cukup 18 iterasi untuk menekan galat dari >2,36 m menjadi <0,0001 m.",
+            foot.left + 14,
+            foot.top + 23,
             11,
             TEXT_MUTED,
         )

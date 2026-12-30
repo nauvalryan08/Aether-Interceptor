@@ -73,7 +73,7 @@ class TrajectoryResult:
 
 @dataclass(frozen=True)
 class ExperimentPreset:
-    """Preset konfigurasi percobaan terkendali (Konfigurasi A vs B)."""
+    """Preset konfigurasi percobaan terkendali (Konfigurasi A, Tambahan, & B)."""
 
     preset_id: str
     title: str
@@ -81,7 +81,35 @@ class ExperimentPreset:
     tol_m3: float
     step_h_m7: float
     focus_module: str  # "M3", "M7", atau "BOTH"
-    badge: str         # "A" atau "B"
+    badge: str         # "A", "M", atau "B"
+
+
+@dataclass(frozen=True)
+class BisectionConvergenceRow:
+    """Satu baris hasil uji konvergensi Biseksi pada toleransi tertentu."""
+
+    tol: float
+    iterations: int
+    root_t: float
+    x_impact: float
+    error_t: float
+    error_x: float
+    half_width: float
+
+
+@dataclass(frozen=True)
+class RK4ConvergenceRow:
+    """Satu baris hasil uji konvergensi RK4 beserta orde empiris p."""
+
+    h: float
+    steps_to_eval: int
+    eval_time: float
+    error_at_eval: float
+    empirical_order: float | None
+    full_steps: int
+    impact_x: float
+    impact_error_x: float
+    max_error: float
 
 
 EXPERIMENT_PRESETS: dict[str, ExperimentPreset] = {
@@ -139,6 +167,33 @@ EXPERIMENT_PRESETS: dict[str, ExperimentPreset] = {
         focus_module="M7",
         badge="B",
     ),
+    "m3_mid": ExperimentPreset(
+        preset_id="m3_mid",
+        title="M3 Tambahan · ε = 10⁻² s",
+        subtitle="Sedang: ε = 0,01 s  (h tetap 0,05 s)",
+        tol_m3=1e-2,
+        step_h_m7=0.05,
+        focus_module="M3",
+        badge="M",
+    ),
+    "m7_1s": ExperimentPreset(
+        preset_id="m7_1s",
+        title="M7 Manual · h = 1,0 s",
+        subtitle="Langkah hitung manual (ε tetap 10⁻⁵ s)",
+        tol_m3=1e-5,
+        step_h_m7=1.0,
+        focus_module="M7",
+        badge="M",
+    ),
+    "m7_mid": ExperimentPreset(
+        preset_id="m7_mid",
+        title="M7 Tambahan · h = 0,25 s",
+        subtitle="Sedang: h = 0,25 s  (ε tetap 10⁻⁵ s)",
+        tol_m3=1e-5,
+        step_h_m7=0.25,
+        focus_module="M7",
+        badge="M",
+    ),
 }
 
 
@@ -153,7 +208,11 @@ def solusi_analitik(
     """Hitung keadaan analitik eksak (x, y, vx, vy) pada waktu t >= 0."""
     if t < 0:
         raise ValueError("Waktu t tidak boleh negatif.")
-    if params.gamma <= 0:
+    if params.g <= 0:
+        raise ValueError("Percepatan gravitasi g harus positif.")
+    if params.gamma < 0:
+        raise ValueError("Koefisien hambatan gamma tidak boleh negatif.")
+    if params.gamma == 0:
         x = x0 + vx0 * t
         y = y0 + vy0 * t - 0.5 * params.g * t * t
         vx = vx0
@@ -173,9 +232,13 @@ def solusi_analitik(
 
 def waktu_puncak(vy0: float, params: PhysicsParams) -> float:
     """Hitung waktu eksak saat proyektil mencapai ketinggian maksimum (vy = 0)."""
+    if params.g <= 0:
+        raise ValueError("Percepatan gravitasi g harus positif.")
+    if params.gamma < 0:
+        raise ValueError("Koefisien hambatan gamma tidak boleh negatif.")
     if vy0 <= 0:
         return 0.0
-    if params.gamma <= 0:
+    if params.gamma == 0:
         return vy0 / params.g
     return math.log(1.0 + params.gamma * vy0 / params.g) / params.gamma
 
@@ -388,3 +451,79 @@ def simulasi_lintasan_rk4(
         points.append((t, *state))
 
     return TrajectoryResult(tuple(points), t, state[0], max_error, steps)
+
+
+def uji_konvergensi_biseksi(
+    x0: float,
+    y0: float,
+    vx0: float,
+    vy0: float,
+    y_target: float,
+    params: PhysicsParams,
+    tolerances: tuple[float, ...] = (0.5, 1e-2, 1e-4, 1e-5, 1e-8),
+) -> tuple[BisectionConvergenceRow, ...]:
+    """Uji konvergensi Modul 3 (Biseksi) pada serangkaian toleransi epsilon."""
+    ref = waktu_tumbukan(x0, y0, vx0, vy0, y_target, params, tol=1e-14, max_iter=200)
+    rows: list[BisectionConvergenceRow] = []
+    for tol in tolerances:
+        pred = waktu_tumbukan(x0, y0, vx0, vy0, y_target, params, tol=tol, max_iter=200)
+        rows.append(
+            BisectionConvergenceRow(
+                tol=tol,
+                iterations=pred.iterations,
+                root_t=pred.time,
+                x_impact=pred.x_impact,
+                error_t=abs(pred.time - ref.time),
+                error_x=abs(pred.x_impact - ref.x_impact),
+                half_width=pred.half_width,
+            )
+        )
+    return tuple(rows)
+
+
+def uji_konvergensi_rk4(
+    state0: tuple[float, float, float, float],
+    y_target: float,
+    params: PhysicsParams,
+    step_sizes: tuple[float, ...] = (2.0, 1.0, 0.5, 0.25, 0.05),
+    eval_time: float = 4.0,
+) -> tuple[RK4ConvergenceRow, ...]:
+    """Uji konvergensi Modul 7 (RK4) beserta perhitungan orde empiris O(h^p)."""
+    try:
+        ref = waktu_tumbukan(*state0, y_target, params, tol=1e-14, max_iter=200)
+        ref_x = ref.x_impact
+    except ValueError:
+        ref_x = simulasi_lintasan_rk4(state0, y_target, 0.005, params).impact_x
+
+    rows: list[RK4ConvergenceRow] = []
+    prev_h: float | None = None
+    prev_err: float | None = None
+
+    for h in step_sizes:
+        st_eval, _, n_eval = simulasi_sampai_waktu(state0, eval_time, h, params)
+        t_actual = n_eval * h
+        ex_eval = solusi_analitik(t_actual, *state0, params)
+        err_eval = math.hypot(st_eval[0] - ex_eval[0], st_eval[1] - ex_eval[1])
+
+        order: float | None = None
+        if prev_h is not None and prev_err is not None and prev_err > 0.0 and err_eval > 0.0 and prev_h != h:
+            order = math.log(prev_err / err_eval) / math.log(prev_h / h)
+
+        traj = simulasi_lintasan_rk4(state0, y_target, h, params)
+        rows.append(
+            RK4ConvergenceRow(
+                h=h,
+                steps_to_eval=n_eval,
+                eval_time=t_actual,
+                error_at_eval=err_eval,
+                empirical_order=order,
+                full_steps=traj.steps,
+                impact_x=traj.impact_x,
+                impact_error_x=abs(traj.impact_x - ref_x),
+                max_error=traj.max_error,
+            )
+        )
+        prev_h = h
+        prev_err = err_eval
+
+    return tuple(rows)

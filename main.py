@@ -169,6 +169,10 @@ class AetherApp:
             self.sfx.play("click")
             self.academic_overlay.switch_tab(1)
             return
+        if action == "acad_tab_2":
+            self.sfx.play("click")
+            self.academic_overlay.switch_tab(2)
+            return
         if action.startswith("select_mission_"):
             self.sfx.play("click")
             mid = int(action.split("_")[-1])
@@ -327,10 +331,16 @@ class AetherApp:
             if key == pg.K_ESCAPE or (key == pg.K_l and self.overlay == "LAB") or (key == pg.K_F1 and self.overlay == "ACADEMIC"):
                 self.dispatch_action("close_overlay")
             elif self.overlay == "ACADEMIC":
-                if key in (pg.K_LEFT, pg.K_1):
+                if key == pg.K_LEFT:
+                    self.academic_overlay.switch_tab(self.academic_overlay.tab - 1)
+                elif key == pg.K_RIGHT:
+                    self.academic_overlay.switch_tab(self.academic_overlay.tab + 1)
+                elif key == pg.K_1:
                     self.academic_overlay.switch_tab(0)
-                elif key in (pg.K_RIGHT, pg.K_2):
+                elif key == pg.K_2:
                     self.academic_overlay.switch_tab(1)
+                elif key == pg.K_3:
+                    self.academic_overlay.switch_tab(2)
                 elif key == pg.K_UP:
                     self.academic_overlay.scroll_by(-2)
                 elif key == pg.K_DOWN:

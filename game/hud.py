@@ -233,7 +233,7 @@ class HUDRenderer:
         y = card1.bottom + 12
         self._txt(surf, "MODUL 3 · BISEKSI f(t)=0", x, y, 12, MINT, True)
         self._add_btn(surf, mouse_pos, pg.Rect(x + w - 154, y - 3, 74, 22), "m3_set_a", "[1] A:0,5s", active=ctrl.is_config_a_m3, accent=CORAL, font_size=10)
-        self._add_btn(surf, mouse_pos, pg.Rect(x + w - 76, y - 3, 76, 22), "m3_set_b", "[2] B:1e-5", active=not ctrl.is_config_a_m3, accent=MINT, font_size=10)
+        self._add_btn(surf, mouse_pos, pg.Rect(x + w - 76, y - 3, 76, 22), "m3_set_b", "[2] B:1e-5", active=ctrl.is_config_b_m3, accent=MINT, font_size=10)
 
         y += 23
         plot_rect = pg.Rect(x, y, w, 130)
@@ -259,7 +259,7 @@ class HUDRenderer:
         y = m3_info.bottom + 12
         self._txt(surf, "MODUL 7 · PDB RK4 2D", x, y, 12, MINT, True)
         self._add_btn(surf, mouse_pos, pg.Rect(x + w - 154, y - 3, 74, 22), "m7_set_a", "[3] A:2,0s", active=ctrl.is_config_a_m7, accent=AMBER, font_size=10)
-        self._add_btn(surf, mouse_pos, pg.Rect(x + w - 76, y - 3, 76, 22), "m7_set_b", "[4] B:0,05s", active=not ctrl.is_config_a_m7, accent=CYAN, font_size=10)
+        self._add_btn(surf, mouse_pos, pg.Rect(x + w - 76, y - 3, 76, 22), "m7_set_b", "[4] B:0,05s", active=ctrl.is_config_b_m7, accent=CYAN, font_size=10)
 
         y += 23
         m7_info = pg.Rect(x, y, w, 122)
