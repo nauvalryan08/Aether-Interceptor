@@ -1,0 +1,541 @@
+"""Layar Judul, Peta 5 Sektor [M], Lab Parameter [L], dan Mode Akademik [F1]."""
+
+from __future__ import annotations
+
+import math
+
+import pygame as pg
+
+from config import (
+    AMBER,
+    BG_MAIN,
+    BORDER_BRIGHT,
+    BORDER_DIM,
+    CORAL,
+    CYAN,
+    GOLD,
+    MINT,
+    PANEL_BG,
+    PANEL_CARD,
+    PANEL_DARK,
+    SCREEN_H,
+    SCREEN_W,
+    TEAL,
+    TEXT_DIM,
+    TEXT_MUTED,
+    TEXT_PRIMARY,
+    VIOLET,
+    fmt_dec,
+    fmt_sci,
+)
+from game.missions import MISSIONS, MissionSpec
+from game.progress import ProgressStore
+from game.simulation import MissionController
+from solvers.numerik import EXPERIMENT_PRESETS, PhysicsParams, solusi_analitik
+
+
+class _BaseUI:
+    def __init__(self) -> None:
+        self.fonts = {
+            (size, bold): pg.font.SysFont("Segoe UI", size, bold=bold)
+            for size in (10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 26, 36, 44)
+            for bold in (False, True)
+        }
+        self.mono = {
+            size: pg.font.SysFont("Consolas", size)
+            for size in (11, 12, 13)
+        }
+        self.buttons: list[tuple[pg.Rect, str]] = []
+
+    def _txt(self, surf: pg.Surface, label: str, x: int, y: int, size: int = 13, color=TEXT_PRIMARY, bold: bool = False, align: str = "left") -> None:
+        im = self.fonts[size, bold].render(label, True, color)
+        r = im.get_rect()
+        if align == "center":
+            r.midtop = (x, y)
+        elif align == "right":
+            r.topright = (x, y)
+        else:
+            r.topleft = (x, y)
+        surf.blit(im, r)
+
+    def _mtxt(self, surf: pg.Surface, label: str, x: int, y: int, size: int = 12, color=TEXT_PRIMARY) -> None:
+        surf.blit(self.mono[size].render(label, True, color), (x, y))
+
+    def _btn(
+        self,
+        surf: pg.Surface,
+        mouse: tuple[int, int],
+        rect: pg.Rect,
+        action: str,
+        label: str,
+        *,
+        accent=MINT,
+        active: bool = False,
+        font_size: int = 14,
+    ) -> None:
+        self.buttons.append((rect, action))
+        hov = rect.collidepoint(mouse)
+        if active:
+            fill = tuple(min(255, int(c * 0.25) + 12) for c in accent)
+            bcol = accent
+            tcol = accent
+        elif hov:
+            fill = PANEL_CARD
+            bcol = BORDER_BRIGHT
+            tcol = TEXT_PRIMARY
+        else:
+            fill = PANEL_DARK
+            bcol = BORDER_DIM
+            tcol = TEXT_MUTED
+        pg.draw.rect(surf, fill, rect, border_radius=8)
+        pg.draw.rect(surf, bcol, rect, width=2 if active or hov else 1, border_radius=8)
+        im = self.fonts[font_size, True].render(label, True, tcol)
+        surf.blit(im, im.get_rect(center=rect.center))
+
+    def hit_test(self, pos: tuple[int, int]) -> str | None:
+        for rect, action in self.buttons:
+            if rect.collidepoint(pos):
+                return action
+        return None
+
+
+class TitleScreen(_BaseUI):
+    """Layar judul animasi dengan lintasan balistik sci-fi real-time."""
+
+    def draw(self, surf: pg.Surface, mouse: tuple[int, int], now_s: float, progress: ProgressStore) -> None:
+        self.buttons.clear()
+        surf.fill(BG_MAIN)
+
+        # Gradient sky background
+        for y in range(0, SCREEN_H, 4):
+            f = y / SCREEN_H
+            col = (int(10 + 14 * f), int(18 + 28 * f), int(32 + 36 * f))
+            pg.draw.line(surf, col, (0, y), (SCREEN_W, y), 4)
+
+        # Animated background ballistic curves
+        demo_params = PhysicsParams(g=10.0, gamma=0.2, wx=10.0)
+        for idx, (ang, spd, col) in enumerate(((48, 52, (32, 92, 118)), (56, 56, (30, 128, 134)), (40, 48, (76, 68, 42)))):
+            rad = math.radians(ang)
+            pts = []
+            for i in range(95):
+                t = 7.2 * i / 94.0
+                wx, wy, _, _ = solusi_analitik(t, 0.0, 0.0, spd * math.cos(rad), spd * math.sin(rad), demo_params)
+                sx = 120 + int(wx * 6.5)
+                sy = 610 - int(wy * 5.8)
+                if sy <= 620:
+                    pts.append((sx, sy))
+            if len(pts) >= 2:
+                pg.draw.lines(surf, col, False, pts, 2)
+                # Moving glowing orb along curve
+                pos_i = int(((now_s * (18 + idx * 5) + idx * 30) % len(pts)))
+                ox, oy = pts[pos_i]
+                pg.draw.circle(surf, MINT if idx == 1 else CYAN, (ox, oy), 5)
+
+        # Horizon line
+        pg.draw.line(surf, TEAL, (0, 610), (SCREEN_W, 610), 2)
+
+        # Main hero card
+        card = pg.Rect(210, 95, 860, 490)
+        ov = pg.Surface((card.w, card.h), pg.SRCALPHA)
+        ov.fill((12, 23, 38, 224))
+        surf.blit(ov, card.topleft)
+        pg.draw.rect(surf, BORDER_BRIGHT, card, 2, border_radius=14)
+
+        self._txt(surf, "25TI3101  ·  TUGAS BESAR KOMPUTASI NUMERIK (PRAKTIKUM)", card.centerx, card.top + 28, 13, CYAN, True, align="center")
+        self._txt(surf, "AETHER INTERCEPTOR", card.centerx, card.top + 56, 44, MINT, True, align="center")
+        self._txt(surf, "Simulasi Peluncuran Balistik 2D Berbasis Metode Numerik", card.centerx, card.top + 114, 16, TEXT_MUTED, align="center")
+
+        # 2 Module summary badges
+        b1 = pg.Rect(card.left + 44, card.top + 162, 374, 96)
+        b2 = pg.Rect(card.right - 418, card.top + 162, 374, 96)
+        for bx, title, line1, line2, col in (
+            (b1, "MODUL 3 · CPMK3 (PERSAMAAN NIRLANJAR)", "Metode Biseksi — waktu_tumbukan()", "Mencari akar transendental f(t) = 0 untuk bidikan reticle.", CYAN),
+            (b2, "MODUL 7 · CPMK5 (PERSAMAAN DIFERENSIAL)", "Runge–Kutta Orde 4 — rk4_step()", "Integrasi PDB 2D dengan drag & angin + kurva analitik.", GOLD),
+        ):
+            pg.draw.rect(surf, PANEL_BG, bx, border_radius=10)
+            pg.draw.rect(surf, col, bx, 1, border_radius=10)
+            self._txt(surf, title, bx.left + 14, bx.top + 12, 12, col, True)
+            self._txt(surf, line1, bx.left + 14, bx.top + 38, 13, TEXT_PRIMARY, True)
+            self._txt(surf, line2, bx.left + 14, bx.top + 62, 11, TEXT_MUTED)
+
+        # Action buttons
+        bx_c = card.centerx
+        self._btn(surf, mouse, pg.Rect(bx_c - 220, card.top + 286, 440, 48), "start_m1", "MULAI MISI 01 — ACUAN PROPOSAL  [Enter]", accent=MINT, active=True, font_size=15)
+        self._btn(surf, mouse, pg.Rect(bx_c - 220, card.top + 346, 212, 42), "open_map", "PETA 5 SEKTOR  [M]", accent=CYAN, font_size=13)
+        self._btn(surf, mouse, pg.Rect(bx_c + 8, card.top + 346, 212, 42), "open_lab_from_title", "LAB PARAMETER  [L]", accent=GOLD, font_size=13)
+        self._btn(surf, mouse, pg.Rect(bx_c - 100, card.top + 402, 200, 36), "quit", "KELUAR  [Esc]", accent=CORAL, font_size=12)
+
+        self._txt(
+            surf,
+            f"Nauval Khairiyan (241524021 · Kelas 3A)   |   Total Bintang: {progress.total_stars()}/15",
+            card.centerx,
+            card.bottom - 32,
+            12,
+            TEXT_DIM,
+            True,
+            align="center",
+        )
+
+
+class SectorMapScreen(_BaseUI):
+    """Layar Peta Operasi 5 Sektor dengan medali bintang & pratinjau atmosfer."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.selected_id: int = 1
+        self._node_rects: list[tuple[pg.Rect, int]] = []
+
+    def draw(self, surf: pg.Surface, mouse: tuple[int, int], now_s: float, progress: ProgressStore) -> None:
+        self.buttons.clear()
+        self._node_rects.clear()
+        surf.fill(BG_MAIN)
+
+        # Header
+        hdr = pg.Rect(24, 18, SCREEN_W - 48, 56)
+        pg.draw.rect(surf, PANEL_BG, hdr, border_radius=10)
+        pg.draw.rect(surf, BORDER_DIM, hdr, 2, border_radius=10)
+        self._txt(surf, "PETA OPERASI 5 SEKTOR · AETHER INTERCEPTOR", hdr.left + 18, hdr.top + 14, 18, MINT, True)
+        self._txt(surf, f"Total Capaian: {progress.total_stars()}/15 Bintang", hdr.right - 220, hdr.top + 18, 13, GOLD, True, align="right")
+        self._btn(surf, mouse, pg.Rect(hdr.right - 196, hdr.top + 10, 90, 36), "back_title", "[Esc] Judul", accent=TEXT_MUTED, font_size=11)
+        self._btn(surf, mouse, pg.Rect(hdr.right - 98, hdr.top + 10, 86, 36), "play_selected", "MULAI →", accent=MINT, active=True, font_size=12)
+
+        # Map Canvas
+        mrect = pg.Rect(24, 90, SCREEN_W - 48, 396)
+        pg.draw.rect(surf, PANEL_DARK, mrect, border_radius=12)
+
+        # Radar grid & concentric rings (dibatasi clip agar tidak keluar dari mrect)
+        prev_clip = surf.get_clip()
+        surf.set_clip(mrect.inflate(-4, -4))
+        for gx in range(mrect.left + 60, mrect.right, 80):
+            pg.draw.line(surf, (22, 38, 56), (gx, mrect.top + 8), (gx, mrect.bottom - 8), 1)
+        for gy in range(mrect.top + 50, mrect.bottom, 65):
+            pg.draw.line(surf, (22, 38, 56), (mrect.left + 8, gy), (mrect.right - 8, gy), 1)
+        pg.draw.circle(surf, (24, 48, 68), mrect.center, 145, 1)
+        pg.draw.circle(surf, (24, 48, 68), mrect.center, 275, 1)
+        surf.set_clip(prev_clip)
+        pg.draw.rect(surf, BORDER_DIM, mrect, 2, border_radius=12)
+
+        # Compute node coordinates
+        coords = []
+        for m in MISSIONS:
+            nx = mrect.left + int(m.map_pos[0] * mrect.w)
+            ny = mrect.top + int(m.map_pos[1] * mrect.h)
+            coords.append((nx, ny, m))
+
+        # Connecting paths
+        for i in range(len(coords) - 1):
+            x1, y1, m1 = coords[i]
+            x2, y2, _ = coords[i + 1]
+            done = progress.get(m1.mission_id).completed
+            pg.draw.line(surf, MINT if done else (52, 82, 108), (x1, y1), (x2, y2), 3 if done else 2)
+
+        # Sector Nodes
+        for nx, ny, m in coords:
+            rec = progress.get(m.mission_id)
+            selected = m.mission_id == self.selected_id
+            nrect = pg.Rect(nx - 38, ny - 38, 76, 76)
+            self._node_rects.append((nrect, m.mission_id))
+            self.buttons.append((nrect, f"select_mission_{m.mission_id}"))
+
+            if selected:
+                pulse = 36 + int(4 * math.sin(now_s * 5.0))
+                pg.draw.circle(surf, m.theme.accent, (nx, ny), pulse, 2)
+
+            pg.draw.circle(surf, PANEL_BG, (nx, ny), 30)
+            pg.draw.circle(surf, m.theme.accent if selected or rec.completed else BORDER_BRIGHT, (nx, ny), 30, 3 if selected else 2)
+            self._txt(surf, f"0{m.mission_id}", nx, ny - 13, 18, m.theme.accent if selected else TEXT_PRIMARY, True, align="center")
+
+            # Label & vektor bintang di bawah node (hindari font glyph box)
+            self._txt(surf, m.name, nx, ny + 38, 12, TEXT_PRIMARY if selected else TEXT_MUTED, True, align="center")
+            for s_idx in range(3):
+                sx_star = nx + (s_idx - 1) * 18
+                sy_star = ny + 66
+                filled = s_idx < rec.stars
+                self._draw_star(surf, sx_star, sy_star, 7.0, 3.2, filled, GOLD if filled else TEXT_DIM)
+            if m.is_proposal_ref:
+                self._txt(surf, "[ACUAN PROPOSAL]", nx, ny - 54, 10, MINT, True, align="center")
+
+        # Detail Preview Card (bottom)
+        sel = next(m for m in MISSIONS if m.mission_id == self.selected_id)
+        srec = progress.get(sel.mission_id)
+        drect = pg.Rect(24, 502, SCREEN_W - 48, 198)
+        pg.draw.rect(surf, PANEL_BG, drect, border_radius=12)
+        pg.draw.rect(surf, sel.theme.accent, drect, 2, border_radius=12)
+
+        self._txt(surf, f"{sel.code} · {sel.name}", drect.left + 22, drect.top + 16, 22, sel.theme.accent, True)
+        self._txt(surf, sel.tagline, drect.left + 22, drect.top + 48, 13, TEXT_PRIMARY)
+
+        p = sel.params
+        self._txt(
+            surf,
+            f"Atmosfer:  g = {fmt_dec(p.g, 1)} m/s²   |   Hambatan γ = {fmt_dec(p.gamma, 2)} s⁻¹   |   Angin wx = {p.wx:+.1f} m/s".replace(".", ","),
+            drect.left + 22,
+            drect.top + 82,
+            13,
+            CYAN,
+            True,
+        )
+        self._txt(
+            surf,
+            f"Target:  x = {fmt_dec(sel.target_x, 2)} m,  y = {fmt_dec(sel.target_y, 1)} m   |   Rintangan: {len(sel.obstacles)} objek   |   Tema: {sel.theme.name}",
+            drect.left + 22,
+            drect.top + 108,
+            12,
+            TEXT_MUTED,
+        )
+        best_txt = (
+            f"Skor Terbaik: {srec.best_score}  ({srec.stars}/3 Bintang, selisih terdekat {fmt_dec(srec.best_offset_m, 3)} m)"
+            if srec.best_offset_m is not None
+            else "Belum pernah diselesaikan — klik tombol di kanan untuk meluncur!"
+        )
+        self._txt(surf, best_txt, drect.left + 22, drect.top + 140, 12, GOLD if srec.stars > 0 else TEXT_DIM, True)
+
+        self._btn(surf, mouse, pg.Rect(drect.right - 256, drect.top + 56, 230, 54), "play_selected", f"MASUK {sel.code}  [Enter]", accent=MINT, active=True, font_size=15)
+        self._btn(surf, mouse, pg.Rect(drect.right - 256, drect.top + 124, 230, 38), "reset_progress", "Reset Semua Progres", accent=CORAL, font_size=11)
+
+    @staticmethod
+    def _draw_star(
+        surf: pg.Surface,
+        cx: int,
+        cy: int,
+        r_out: float,
+        r_in: float,
+        filled: bool,
+        color: tuple[int, int, int],
+    ) -> None:
+        pts: list[tuple[float, float]] = []
+        for i in range(10):
+            ang = -math.pi / 2 + i * (math.pi / 5)
+            r = r_out if i % 2 == 0 else r_in
+            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        if filled:
+            pg.draw.polygon(surf, color, pts)
+        else:
+            pg.draw.polygon(surf, color, pts, 1)
+
+
+class LabOverlay(_BaseUI):
+    """Modal Lab Parameter [L] untuk mengganti preset A vs B & 1-klik Auto-Compare."""
+
+    def draw(self, surf: pg.Surface, ctrl: MissionController, mouse: tuple[int, int]) -> None:
+        self.buttons.clear()
+        dim = pg.Surface((SCREEN_W, SCREEN_H), pg.SRCALPHA)
+        dim.fill((6, 12, 22, 196))
+        surf.blit(dim, (0, 0))
+
+        modal = pg.Rect(140, 68, 1000, 584)
+        pg.draw.rect(surf, PANEL_BG, modal, border_radius=14)
+        pg.draw.rect(surf, GOLD, modal, 2, border_radius=14)
+
+        self._txt(surf, "LAB PARAMETER · PERCOBAAN TERKENDALI A vs B", modal.left + 26, modal.top + 20, 22, GOLD, True)
+        self._txt(surf, "Pilih preset untuk mengubah satu parameter pada satu waktu sesuai Bagian 4 Proposal, atau bandingkan langsung.", modal.left + 26, modal.top + 52, 12, TEXT_MUTED)
+        self._btn(surf, mouse, pg.Rect(modal.right - 126, modal.top + 18, 100, 34), "close_overlay", "Tutup [Esc]", accent=CORAL, font_size=12)
+
+        # 6 Preset Cards (2 columns x 3 rows)
+        order = ("m3_a", "m3_b", "m7_a", "m7_b", "paket_a", "paket_b")
+        cw, ch = 460, 102
+        for idx, pid in enumerate(order):
+            pr = EXPERIMENT_PRESETS[pid]
+            col_i = idx % 2
+            row_i = idx // 2
+            rx = modal.left + 28 + col_i * (cw + 24)
+            ry = modal.top + 92 + row_i * (ch + 16)
+            crect = pg.Rect(rx, ry, cw, ch)
+            is_cur = ctrl.active_preset_id == pid
+            same_vals = (
+                abs(ctrl.tol_m3 - pr.tol_m3) < 1e-12
+                and abs(ctrl.step_h_m7 - pr.step_h_m7) < 1e-12
+            )
+            accent = CORAL if pr.badge == "A" and pr.focus_module == "M3" else (AMBER if pr.badge == "A" else MINT)
+            hov = crect.collidepoint(mouse)
+            self.buttons.append((crect, f"preset_{pid}"))
+
+            fill = tuple(min(255, int(c * 0.22) + 12) for c in accent) if is_cur else (PANEL_CARD if hov else PANEL_DARK)
+            pg.draw.rect(surf, fill, crect, border_radius=10)
+            pg.draw.rect(surf, accent if is_cur or hov else BORDER_DIM, crect, 2 if is_cur or hov else 1, border_radius=10)
+
+            self._txt(surf, pr.title, crect.left + 16, crect.top + 14, 15, accent, True)
+            self._txt(surf, pr.subtitle, crect.left + 16, crect.top + 42, 13, TEXT_PRIMARY)
+            if is_cur:
+                status_lbl, status_col = "AKTIF SAAT INI", MINT
+            elif same_vals:
+                status_lbl, status_col = "Parameter setara (klik untuk fokus preset ini)", TEXT_MUTED
+            else:
+                status_lbl, status_col = "Klik untuk menerapkan preset ini", TEXT_DIM
+            self._txt(surf, status_lbl, crect.left + 16, crect.top + 70, 11, status_col, True)
+
+        # Bottom Special Action Bar: 1-Click Compare A vs B!
+        bar = pg.Rect(modal.left + 28, modal.bottom - 110, modal.w - 56, 84)
+        pg.draw.rect(surf, PANEL_DARK, bar, border_radius=10)
+        pg.draw.rect(surf, CYAN, bar, 1, border_radius=10)
+        self._txt(surf, "SIMULASI KOMPARASI INSTAN A vs B (OVERLAY 1 LAYAR)", bar.left + 18, bar.top + 12, 14, CYAN, True)
+        self._txt(surf, "Otomatis menerapkan sudut/laju acuan, menaruh jejak Konfig A (oranye) & meluncurkan Konfig B (sian) berdampingan.", bar.left + 18, bar.top + 38, 12, TEXT_MUTED)
+        self._btn(surf, mouse, pg.Rect(bar.right - 252, bar.top + 18, 234, 48), "run_compare_ab", "BANDINGKAN A vs B SEKARANG", accent=MINT, active=True, font_size=13)
+
+
+class AcademicOverlay(_BaseUI):
+    """Modal Mode Akademik [F1] — Tabel Iterasi Biseksi & Langkah RK4 Live + Rincian k1..k4."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tab: int = 0       # 0 = Modul 3 (Biseksi), 1 = Modul 7 (RK4)
+        self.scroll: int = 0
+
+    def switch_tab(self, tab: int) -> None:
+        self.tab = tab
+        self.scroll = 0
+
+    def scroll_by(self, delta: int) -> None:
+        self.scroll = max(0, self.scroll + delta)
+
+    def draw(self, surf: pg.Surface, ctrl: MissionController, mouse: tuple[int, int]) -> None:
+        self.buttons.clear()
+        dim = pg.Surface((SCREEN_W, SCREEN_H), pg.SRCALPHA)
+        dim.fill((6, 12, 22, 206))
+        surf.blit(dim, (0, 0))
+
+        modal = pg.Rect(74, 42, 1132, 636)
+        pg.draw.rect(surf, PANEL_BG, modal, border_radius=14)
+        pg.draw.rect(surf, CYAN, modal, 2, border_radius=14)
+
+        self._txt(surf, "MODE AKADEMIK · LOG PERHITUNGAN & VERIFIKASI ITERASI", modal.left + 24, modal.top + 16, 20, CYAN, True)
+        self._btn(surf, mouse, pg.Rect(modal.right - 122, modal.top + 14, 98, 34), "close_overlay", "Tutup [Esc]", accent=CORAL, font_size=12)
+
+        # Tabs
+        self._btn(surf, mouse, pg.Rect(modal.left + 24, modal.top + 54, 340, 36), "acad_tab_0", "TAB 1 · MODUL 3 (TABEL ITERASI BISEKSI)", accent=MINT, active=self.tab == 0, font_size=12)
+        self._btn(surf, mouse, pg.Rect(modal.left + 374, modal.top + 54, 380, 36), "acad_tab_1", "TAB 2 · MODUL 7 (TAHAP k1–k4 & TABEL RK4)", accent=GOLD, active=self.tab == 1, font_size=12)
+        self._txt(surf, "Gulir: Scroll Mouse / ↑↓   |   Ganti Tab: ←/→", modal.right - 24, modal.top + 64, 11, TEXT_MUTED, align="right")
+
+        content = pg.Rect(modal.left + 24, modal.top + 102, modal.w - 48, modal.h - 122)
+        pg.draw.rect(surf, PANEL_DARK, content, border_radius=10)
+        pg.draw.rect(surf, BORDER_DIM, content, 1, border_radius=10)
+
+        if self.tab == 0:
+            self._draw_tab_m3(surf, content, ctrl)
+        else:
+            self._draw_tab_m7(surf, content, ctrl)
+
+    def _draw_tab_m3(self, surf: pg.Surface, box: pg.Rect, ctrl: MissionController) -> None:
+        p = ctrl.mission.params
+        s0 = ctrl.state0
+        self._txt(
+            surf,
+            f"Persamaan: f(t) = (y0 - y_tgt) + v_inf*t + [(vy0 - v_inf)/gamma]*(1 - exp(-gamma*t)) = 0   |   v_inf = {fmt_dec(-p.g / p.gamma, 2)} m/s   |   t_peak = {fmt_dec(ctrl.live_peak_time, 6)} s",
+            box.left + 16,
+            box.top + 12,
+            12,
+            MINT,
+            True,
+        )
+        pr = ctrl.live_prediction
+        if pr is None:
+            self._txt(surf, "Tidak ada akar real: target berada di atas ketinggian puncak lintasan.", box.left + 16, box.top + 56, 14, CORAL, True)
+            return
+
+        ref_t = ctrl.live_prediction_ref.time if ctrl.live_prediction_ref else pr.time
+        self._txt(
+            surf,
+            f"Toleransi aktif: eps = {fmt_sci(ctrl.tol_m3)} s   |   Interval awal: [{fmt_dec(pr.bracket[0], 6)}; {fmt_dec(pr.bracket[1], 6)}] s   |   Akar: {fmt_dec(pr.time, 9)} s   |   Galat: {fmt_dec(abs(pr.time - ref_t), 9)} s",
+            box.left + 16,
+            box.top + 36,
+            12,
+            TEXT_PRIMARY,
+        )
+
+        # Table header
+        ty = box.top + 68
+        pg.draw.rect(surf, (20, 68, 72), (box.left + 12, ty, box.w - 24, 28), border_radius=4)
+        cols = (("Iter", 24), ("a (s)", 96), ("b (s)", 256), ("mid (s)", 416), ("(b - a)/2 (s)", 590), ("f(mid) (m)", 780), ("Keputusan", 930))
+        for lbl, cx in cols:
+            self._txt(surf, lbl, box.left + cx, ty + 5, 12, TEXT_PRIMARY, True)
+
+        rows = pr.trace
+        max_visible = 15
+        self.scroll = min(self.scroll, max(0, len(rows) - max_visible))
+        visible = rows[self.scroll : self.scroll + max_visible]
+
+        for idx, st in enumerate(visible):
+            ry = ty + 32 + idx * 26
+            if idx % 2 == 1:
+                pg.draw.rect(surf, (16, 30, 48), (box.left + 12, ry - 2, box.w - 24, 25))
+            is_last = st.iteration == rows[-1].iteration
+            col = MINT if is_last else TEXT_PRIMARY
+            decision = "KONVERGEN" if is_last else ("Geser a <- mid" if st.f_mid > 0 else "Geser b <- mid")
+            self._mtxt(surf, f"{st.iteration:>3d}", box.left + 24, ry + 2, 12, col)
+            self._mtxt(surf, f"{st.a:.9f}", box.left + 96, ry + 2, 12, col)
+            self._mtxt(surf, f"{st.b:.9f}", box.left + 256, ry + 2, 12, col)
+            self._mtxt(surf, f"{st.mid:.9f}", box.left + 416, ry + 2, 12, col)
+            self._mtxt(surf, f"{st.half_width:.9f}", box.left + 590, ry + 2, 12, col)
+            self._mtxt(surf, f"{st.f_mid:+11.6f}", box.left + 780, ry + 2, 12, col)
+            self._txt(surf, decision, box.left + 930, ry + 2, 11, MINT if is_last else AMBER, True)
+
+        self._txt(
+            surf,
+            f"Menampilkan baris {self.scroll + 1}–{self.scroll + len(visible)} dari {len(rows)} evaluasi (total pembelahan = {pr.iterations}).",
+            box.left + 16,
+            box.bottom - 24,
+            11,
+            TEXT_MUTED,
+        )
+
+    def _draw_tab_m7(self, surf: pg.Surface, box: pg.Rect, ctrl: MissionController) -> None:
+        shot = ctrl.active_shot or ctrl._build_shot(ctrl.tol_m3, ctrl.step_h_m7, ctrl.mode_summary)
+        d = shot.first_step_detail
+        self._txt(
+            surf,
+            f"Sistem PDB: dx/dt = vx,  dy/dt = vy,  dvx/dt = -gamma(vx - wx),  dvy/dt = -g - gamma*vy   |   Langkah aktif h = {fmt_dec(shot.step_h_m7, 2)} s",
+            box.left + 16,
+            box.top + 10,
+            12,
+            GOLD,
+            True,
+        )
+
+        # Box rincian k1..k4 langkah pertama (cocok untuk crosscheck manual!)
+        kbox = pg.Rect(box.left + 12, box.top + 34, box.w - 24, 114)
+        pg.draw.rect(surf, (15, 29, 46), kbox, border_radius=6)
+        pg.draw.rect(surf, BORDER_DIM, kbox, 1, border_radius=6)
+        self._txt(surf, f"Rincian Tahap RK4 Langkah ke-1 (h = {fmt_dec(d.h, 2)} s dari u0 = ({d.state0[0]:.1f}; {d.state0[1]:.1f}; {d.state0[2]:.2f}; {d.state0[3]:.2f})):", kbox.left + 12, kbox.top + 6, 11, CYAN, True)
+        self._mtxt(surf, f"k1 = ({d.k1[0]:8.4f}, {d.k1[1]:8.4f}, {d.k1[2]:8.4f}, {d.k1[3]:8.4f})    k2 = ({d.k2[0]:8.4f}, {d.k2[1]:8.4f}, {d.k2[2]:8.4f}, {d.k2[3]:8.4f})", kbox.left + 12, kbox.top + 28, 12, TEXT_PRIMARY)
+        self._mtxt(surf, f"k3 = ({d.k3[0]:8.4f}, {d.k3[1]:8.4f}, {d.k3[2]:8.4f}, {d.k3[3]:8.4f})    k4 = ({d.k4[0]:8.4f}, {d.k4[1]:8.4f}, {d.k4[2]:8.4f}, {d.k4[3]:8.4f})", kbox.left + 12, kbox.top + 48, 12, TEXT_PRIMARY)
+        self._mtxt(surf, f"u1 (RK4)   = ({d.state_next[0]:9.5f}, {d.state_next[1]:9.5f}, {d.state_next[2]:9.5f}, {d.state_next[3]:9.5f})", kbox.left + 12, kbox.top + 70, 12, MINT)
+        self._mtxt(surf, f"u1 (Eksak) = ({d.exact_next[0]:9.5f}, {d.exact_next[1]:9.5f}, {d.exact_next[2]:9.5f}, {d.exact_next[3]:9.5f})   Galat pos = {d.pos_error:.9f} m", kbox.left + 12, kbox.top + 90, 12, TEXT_MUTED)
+
+        # Tabel langkah RK4
+        ty = kbox.bottom + 10
+        pg.draw.rect(surf, (20, 68, 72), (box.left + 12, ty, box.w - 24, 26), border_radius=4)
+        cols = (("Step", 22), ("t (s)", 86), ("x_RK4 (m)", 186), ("y_RK4 (m)", 336), ("x_eksak (m)", 492), ("y_eksak (m)", 648), ("Galat Euclidean (m)", 816))
+        for lbl, cx in cols:
+            self._txt(surf, lbl, box.left + cx, ty + 4, 12, TEXT_PRIMARY, True)
+
+        pts = shot.trajectory.points
+        max_visible = 11
+        self.scroll = min(self.scroll, max(0, len(pts) - max_visible))
+        visible = pts[self.scroll : self.scroll + max_visible]
+
+        for idx, pt in enumerate(visible):
+            step_i = self.scroll + idx
+            ry = ty + 30 + idx * 25
+            if idx % 2 == 1:
+                pg.draw.rect(surf, (16, 30, 48), (box.left + 12, ry - 2, box.w - 24, 24))
+            t, xr, yr = pt[0], pt[1], pt[2]
+            ex, ey, _, _ = solusi_analitik(t, *shot.state0, ctrl.mission.params)
+            err = math.hypot(xr - ex, yr - ey)
+            is_last = step_i == len(pts) - 1
+            col = MINT if is_last else TEXT_PRIMARY
+            self._mtxt(surf, f"{step_i:>4d}", box.left + 22, ry + 2, 12, col)
+            self._mtxt(surf, f"{t:7.3f}", box.left + 86, ry + 2, 12, col)
+            self._mtxt(surf, f"{xr:11.6f}", box.left + 186, ry + 2, 12, col)
+            self._mtxt(surf, f"{yr:11.6f}", box.left + 336, ry + 2, 12, col)
+            self._mtxt(surf, f"{ex:11.6f}", box.left + 492, ry + 2, 12, TEXT_MUTED)
+            self._mtxt(surf, f"{ey:11.6f}", box.left + 648, ry + 2, 12, TEXT_MUTED)
+            self._mtxt(surf, f"{err:.9f}", box.left + 816, ry + 2, 12, AMBER if err > 0.01 else MINT)
+
+        self._txt(
+            surf,
+            f"Menampilkan baris {self.scroll + 1}–{self.scroll + len(visible)} dari {len(pts)} titik (Galat maks = {shot.trajectory.max_error:.9f} m).",
+            box.left + 16,
+            box.bottom - 24,
+            11,
+            TEXT_MUTED,
+        )
