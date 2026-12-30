@@ -693,3 +693,100 @@ class AcademicOverlay(_BaseUI):
             11,
             TEXT_MUTED,
         )
+
+
+class HelpOverlay(_BaseUI):
+    """Modal Panduan Cepat & Pintasan Kontrol [H] untuk pemain dan penguji."""
+
+    def draw(self, surf: pg.Surface, mouse: tuple[int, int]) -> None:
+        self.buttons.clear()
+        dim = pg.Surface((SCREEN_W, SCREEN_H), pg.SRCALPHA)
+        dim.fill((6, 12, 22, 206))
+        surf.blit(dim, (0, 0))
+
+        modal = pg.Rect(140, 62, 1000, 596)
+        pg.draw.rect(surf, PANEL_BG, modal, border_radius=14)
+        pg.draw.rect(surf, MINT, modal, 2, border_radius=14)
+
+        self._txt(surf, "PANDUAN CEPAT & PINTASAN KONTROL · AETHER INTERCEPTOR", modal.left + 26, modal.top + 18, 20, MINT, True)
+        self._txt(surf, "Alur bermain, kontrol hibrida Mouse + Keyboard, dan pintasan eksperimen Modul 3 & Modul 7.", modal.left + 26, modal.top + 48, 12, TEXT_MUTED)
+        self._btn(surf, mouse, pg.Rect(modal.right - 126, modal.top + 16, 100, 34), "close_overlay", "Tutup [Esc]", accent=CORAL, font_size=12)
+
+        # 2 Kolom Kartu
+        cw, ch = 462, 434
+        left_c = pg.Rect(modal.left + 26, modal.top + 82, cw, ch)
+        right_c = pg.Rect(left_c.right + 24, modal.top + 82, cw, ch)
+        for rect, border in ((left_c, CYAN), (right_c, GOLD)):
+            pg.draw.rect(surf, PANEL_DARK, rect, border_radius=10)
+            pg.draw.rect(surf, border, rect, 1, border_radius=10)
+
+        # Kolom Kiri: Alur & Kontrol Bermain
+        self._txt(surf, "1. ALUR BERMAIN (3 LANGKAH)", left_c.left + 16, left_c.top + 14, 13, CYAN, True)
+        steps = (
+            "1) Atur sudut (θ) dan laju awal (v₀) dengan mouse atau keyboard.",
+            "2) Amati Reticle Biseksi (Modul 3) hingga tepat di zona [LOCK].",
+            "3) Tekan Spasi untuk meluncurkan kapsul RK4 (Modul 7) ke target.",
+        )
+        for i, line in enumerate(steps):
+            self._txt(surf, line, left_c.left + 16, left_c.top + 38 + i * 22, 11, TEXT_PRIMARY)
+
+        self._txt(surf, "2. KONTROL BIDIK & NAVIGASI", left_c.left + 16, left_c.top + 114, 13, CYAN, True)
+        ctrl_rows = (
+            ("Klik / Tarik Arena", "Bidik sudut θ & laju v₀ langsung dengan mouse"),
+            ("← / →  atau  A / D", "Ubah sudut elevasi θ (tahan Shift untuk halus)"),
+            ("↑ / ↓  atau  W / S", "Ubah laju awal v₀ (tahan Shift untuk halus)"),
+            ("Spasi / Enter", "Luncurkan kapsul suplai"),
+            ("P", "Terapkan Preset Acuan Proposal / Solusi"),
+            ("R", "Ulangi misi saat ini (reset amunisi & skor)"),
+            ("M  /  Q  /  E", "Buka Peta 5 Sektor / pindah misi sebelumnya-berikutnya"),
+            ("U", "Nyalakan / matikan efek suara (SFX)"),
+        )
+        for i, (k, desc) in enumerate(ctrl_rows):
+            ry = left_c.top + 140 + i * 24
+            self._txt(surf, k, left_c.left + 16, ry, 11, MINT, True)
+            self._txt(surf, desc, left_c.left + 150, ry, 11, TEXT_MUTED)
+
+        self._txt(surf, "3. PENILAIAN AKURASI & BINTANG", left_c.left + 16, left_c.top + 344, 13, CYAN, True)
+        self._txt(surf, "DIRECT HIT (≤ 1,5 m)   →  3 Bintang  (+300 skor)", left_c.left + 16, left_c.top + 368, 11, MINT, True)
+        self._txt(surf, "NEAR HIT (≤ 5,0 m)     →  2 Bintang  (+150 skor)", left_c.left + 16, left_c.top + 388, 11, AMBER, True)
+        self._txt(surf, "MISS / TERHALANG       →  0 Bintang  (coba lagi)", left_c.left + 16, left_c.top + 408, 11, CORAL, True)
+
+        # Kolom Kanan: Pintasan Komputasi Numerik
+        self._txt(surf, "4. PINTASAN EKSPERIMEN METODE NUMERIK", right_c.left + 16, right_c.top + 14, 13, GOLD, True)
+        num_rows = (
+            ("[1] / [2]", "Modul 3 Biseksi: Konfig A (ε=0,5 s) vs B (ε=10⁻⁵ s)"),
+            ("[3] / [4]", "Modul 7 RK4 2D: Konfig A (h=2,0 s) vs B (h=0,05 s)"),
+            ("[Tab]", "Tukar cepat Paket A (Kasar) ↔ Paket B (Presisi)"),
+            ("[L]", "Buka Lab Parameter (6 preset + 3 variasi + 1-klik A vs B)"),
+            ("[F1]", "Buka Mode Akademik (Iterasi, k1..k4, Uji Konvergensi)"),
+            ("[G]", "Tampilkan / sembunyikan kurva analitik eksak (Ghost)"),
+            ("[C]", "Tampilkan / sembunyikan jejak pembanding sebelumnya"),
+            ("[F12]", "Simpan tangkapan layar PNG otomatis ke folder bukti/"),
+        )
+        for i, (k, desc) in enumerate(num_rows):
+            ry = right_c.top + 40 + i * 32
+            pg.draw.rect(surf, (18, 34, 54), (right_c.left + 14, ry - 3, 68, 22), border_radius=5)
+            pg.draw.rect(surf, GOLD, (right_c.left + 14, ry - 3, 68, 22), 1, border_radius=5)
+            self._txt(surf, k, right_c.left + 48, ry, 11, GOLD, True, align="center")
+            self._txt(surf, desc, right_c.left + 92, ry, 11, TEXT_PRIMARY)
+
+        # Tips reproduksi CLI di bagian bawah kartu kanan
+        tip = pg.Rect(right_c.left + 14, right_c.top + 314, right_c.w - 28, 104)
+        pg.draw.rect(surf, (14, 30, 46), tip, border_radius=8)
+        pg.draw.rect(surf, VIOLET, tip, 1, border_radius=8)
+        self._txt(surf, "REPRODUKSI PERCOBAAN VIA CLI & BENCHMARK", tip.left + 12, tip.top + 10, 12, VIOLET, True)
+        self._mtxt(surf, "run_game.bat --mission 1 --auto-compare", tip.left + 12, tip.top + 34, 11, MINT)
+        self._mtxt(surf, "run_game.bat --mission 1 --preset m7_a", tip.left + 12, tip.top + 54, 11, AMBER)
+        self._mtxt(surf, "run_tests.bat   (unit + integrasi pytest)", tip.left + 12, tip.top + 74, 11, CYAN)
+
+        # Footer modal
+        self._txt(
+            surf,
+            "Tekan [H] atau [Esc] untuk kembali ke permainan.",
+            modal.centerx,
+            modal.bottom - 44,
+            12,
+            TEXT_MUTED,
+            True,
+            align="center",
+        )

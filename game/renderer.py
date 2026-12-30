@@ -191,7 +191,14 @@ class ArenaRenderer:
             pg.draw.lines(surf, (26, 98, 134), False, screen_pts, 6)
             pg.draw.lines(surf, CYAN, False, screen_pts, 3)
 
-    def draw(self, surf: pg.Surface, ctrl: MissionController, vfx: VFXManager, now_s: float) -> None:
+    def draw(
+        self,
+        surf: pg.Surface,
+        ctrl: MissionController,
+        vfx: VFXManager,
+        now_s: float,
+        aim_cursor: tuple[int, int] | None = None,
+    ) -> None:
         mission = ctrl.mission
         th = mission.theme
         shake = vfx.get_shake_offset()
@@ -359,6 +366,28 @@ class ArenaRenderer:
         pg.draw.rect(surf, CYAN if frac_v < 0.8 else GOLD, (cx - 20, cy + 8, max(4, int(40 * frac_v)), 6), border_radius=2)
         self._txt(surf, "Aether Cannon", cx + 4, cy + 18, 11, TEXT_MUTED, True, align="center")
 
+        # 9b. Panduan vektor bidikan mouse saat drag di arena
+        if aim_cursor is not None and not ctrl.in_flight:
+            px0, py0 = cx, cy - 9
+            mx, my = aim_cursor
+            dist = math.hypot(mx - px0, my - py0)
+            steps = max(4, int(dist / 12))
+            for i in range(0, steps, 2):
+                u1 = i / steps
+                u2 = min(1.0, (i + 1) / steps)
+                p1 = (int(px0 + (mx - px0) * u1), int(py0 + (my - py0) * u1))
+                p2 = (int(px0 + (mx - px0) * u2), int(py0 + (my - py0) * u2))
+                pg.draw.line(surf, CYAN, p1, p2, 2)
+            pg.draw.circle(surf, CYAN, (mx, my), 7, 2)
+            pg.draw.circle(surf, MINT, (mx, my), 2)
+            tag_a = f"θ={fmt_dec(ctrl.angle_deg, 1)}°  v₀={fmt_dec(ctrl.speed, 1)} m/s"
+            tw = self.fonts[11, True].size(tag_a)[0] + 14
+            tx_b = min(self.rect.right - tw - 10, max(self.rect.left + 10, mx + 12))
+            ty_b = max(self.rect.top + 46, my - 26)
+            pg.draw.rect(surf, (10, 22, 36), (tx_b, ty_b, tw, 22), border_radius=5)
+            pg.draw.rect(surf, CYAN, (tx_b, ty_b, tw, 22), 1, border_radius=5)
+            self._txt(surf, tag_a, tx_b + tw // 2, ty_b + 3, 11, CYAN, True, align="center")
+
         # 10. Foreground VFX (shockwave, particles, floating text)
         vfx.draw_foreground(surf, self.fonts[18, True], self.fonts[12, True])
 
@@ -383,6 +412,15 @@ class ArenaRenderer:
         # 12. Kartu hasil tembakan (kompak di kiri atas arena bila tidak sedang terbang)
         if ctrl.active_shot is not None and not ctrl.in_flight:
             self._draw_shot_banner(surf, ctrl.active_shot, ctrl.previous_shot if ctrl.compare_overlay else None)
+        elif not ctrl.in_flight:
+            self._txt(
+                surf,
+                "Tip: Klik/tarik di arena atau gunakan panah untuk membidik  ·  Tekan [H] untuk Bantuan",
+                self.rect.left + 16,
+                self.rect.top + 32,
+                11,
+                TEXT_MUTED,
+            )
 
         # 13. Legend bar di dasar arena
         leg = pg.Rect(self.rect.left + 14, self.rect.bottom - 34, self.rect.w - 28, 24)

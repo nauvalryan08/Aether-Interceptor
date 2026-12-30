@@ -34,7 +34,7 @@ from game.audio import SoundFX
 from game.effects import VFXManager
 from game.hud import HUDRenderer
 from game.missions import MISSIONS, get_mission
-from game.overlays import AcademicOverlay, LabOverlay, SectorMapScreen, TitleScreen
+from game.overlays import AcademicOverlay, HelpOverlay, LabOverlay, SectorMapScreen, TitleScreen
 from game.progress import ProgressStore
 from game.renderer import ArenaRenderer
 from game.simulation import MissionController
@@ -64,11 +64,14 @@ class AetherApp:
         self.map_screen = SectorMapScreen()
         self.lab_overlay = LabOverlay()
         self.academic_overlay = AcademicOverlay()
+        self.help_overlay = HelpOverlay()
 
         self.preset_id = preset_id
         self.ctrl = MissionController(get_mission(start_mission or 1), preset_id=preset_id)
         self.screen_mode: str = "PLAYING" if start_mission is not None else "TITLE"
-        self.overlay: str | None = None  # None | "LAB" | "ACADEMIC"
+        self.overlay: str | None = None  # None | "LAB" | "ACADEMIC" | "HELP"
+        self.mouse_aiming: bool = False
+        self.aim_cursor: tuple[int, int] | None = None
         self.was_locked: bool = self.ctrl.is_reticle_locked
         self.toast_text: str = ""
         self.toast_timer: float = 0.0
@@ -95,6 +98,20 @@ class AetherApp:
         self.was_locked = self.ctrl.is_reticle_locked
         self.screen_mode = "PLAYING"
         self.overlay = None
+        self.mouse_aiming = False
+        self.aim_cursor = None
+
+    def aim_from_arena_point(self, pos: tuple[int, int]) -> None:
+        """Hitung sudut & laju peluncuran dari posisi klik/drag mouse di arena."""
+        if self.ctrl.in_flight:
+            return
+        cx, cy = self.arena.world_to_screen(self.ctrl.mission, 0.0, 0.0)
+        dx = max(6.0, float(pos[0] - cx))
+        dy = max(2.0, float((cy - 9) - pos[1]))
+        angle_deg = math.degrees(math.atan2(dy, dx))
+        dist = math.hypot(dx, dy)
+        speed = 20.0 + dist * 0.145
+        self.ctrl.set_aim(angle_deg, speed)
 
     def save_screenshot(self, custom_name: str | None = None) -> str:
         SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
@@ -110,6 +127,8 @@ class AetherApp:
         return str(out)
 
     def _fire_projectile(self) -> None:
+        self.mouse_aiming = False
+        self.aim_cursor = None
         shot = self.ctrl.fire()
         if shot is None:
             return
@@ -159,7 +178,15 @@ class AetherApp:
             return
         if action == "open_academic":
             self.sfx.play("click")
+            self.mouse_aiming = False
+            self.aim_cursor = None
             self.overlay = None if self.overlay == "ACADEMIC" else "ACADEMIC"
+            return
+        if action == "open_help":
+            self.sfx.play("click")
+            self.mouse_aiming = False
+            self.aim_cursor = None
+            self.overlay = None if self.overlay == "HELP" else "HELP"
             return
         if action == "acad_tab_0":
             self.sfx.play("click")
@@ -291,6 +318,17 @@ class AetherApp:
             self.academic_overlay.scroll_by(-event.y * 2)
             return
 
+        if event.type == pg.MOUSEBUTTONUP and event.button == 1:
+            self.mouse_aiming = False
+            self.aim_cursor = None
+            return
+
+        if event.type == pg.MOUSEMOTION:
+            if self.mouse_aiming and self.screen_mode == "PLAYING" and self.overlay is None and not self.ctrl.in_flight:
+                self.aim_cursor = mouse_canvas
+                self.aim_from_arena_point(mouse_canvas)
+            return
+
         if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
             if self.overlay == "LAB":
                 act = self.lab_overlay.hit_test(mouse_canvas)
@@ -299,6 +337,11 @@ class AetherApp:
                 return
             if self.overlay == "ACADEMIC":
                 act = self.academic_overlay.hit_test(mouse_canvas)
+                if act:
+                    self.dispatch_action(act)
+                return
+            if self.overlay == "HELP":
+                act = self.help_overlay.hit_test(mouse_canvas)
                 if act:
                     self.dispatch_action(act)
                 return
@@ -316,6 +359,10 @@ class AetherApp:
                 act = self.hud.hit_test(mouse_canvas)
                 if act:
                     self.dispatch_action(act)
+                elif pg.Rect(ARENA_RECT).collidepoint(mouse_canvas) and not self.ctrl.in_flight:
+                    self.mouse_aiming = True
+                    self.aim_cursor = mouse_canvas
+                    self.aim_from_arena_point(mouse_canvas)
                 return
 
         if event.type != pg.KEYDOWN:
@@ -328,7 +375,12 @@ class AetherApp:
 
         # Modal shortcuts
         if self.overlay is not None:
-            if key == pg.K_ESCAPE or (key == pg.K_l and self.overlay == "LAB") or (key == pg.K_F1 and self.overlay == "ACADEMIC"):
+            if (
+                key == pg.K_ESCAPE
+                or (key == pg.K_l and self.overlay == "LAB")
+                or (key == pg.K_F1 and self.overlay == "ACADEMIC")
+                or (key == pg.K_h and self.overlay == "HELP")
+            ):
                 self.dispatch_action("close_overlay")
             elif self.overlay == "ACADEMIC":
                 if key == pg.K_LEFT:
@@ -398,6 +450,8 @@ class AetherApp:
             self.dispatch_action("open_lab")
         elif key == pg.K_F1:
             self.dispatch_action("open_academic")
+        elif key == pg.K_h:
+            self.dispatch_action("open_help")
         elif key == pg.K_m:
             self.dispatch_action("open_map")
         elif key == pg.K_u:
@@ -468,12 +522,14 @@ class AetherApp:
             self.map_screen.draw(self.canvas, mouse_canvas, self.now_s, self.progress)
         else:
             self.canvas.fill(BG_MAIN)
-            self.arena.draw(self.canvas, self.ctrl, self.vfx, self.now_s)
+            self.arena.draw(self.canvas, self.ctrl, self.vfx, self.now_s, aim_cursor=self.aim_cursor)
             self.hud.draw(self.canvas, self.ctrl, mouse_canvas, self.sfx.enabled)
             if self.overlay == "LAB":
                 self.lab_overlay.draw(self.canvas, self.ctrl, mouse_canvas)
             elif self.overlay == "ACADEMIC":
                 self.academic_overlay.draw(self.canvas, self.ctrl, mouse_canvas)
+            elif self.overlay == "HELP":
+                self.help_overlay.draw(self.canvas, mouse_canvas)
 
         # Toast bar
         if self.toast_timer > 0 and self.toast_text:

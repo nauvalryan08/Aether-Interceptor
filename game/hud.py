@@ -164,24 +164,28 @@ class HUDRenderer:
         bh = 36
         rx = self.header.right - 14
 
-        b_audio = pg.Rect(rx - 86, by, 86, bh)
+        b_audio = pg.Rect(rx - 78, by, 78, bh)
         self._add_btn(surf, mouse_pos, b_audio, "toggle_audio", f"SFX: {'ON' if audio_enabled else 'OFF'}", active=audio_enabled, accent=CYAN, font_size=11)
         rx = b_audio.left - 8
 
+        b_help = pg.Rect(rx - 54, by, 54, bh)
+        self._add_btn(surf, mouse_pos, b_help, "open_help", "[H] ?", accent=TEXT_PRIMARY, font_size=11)
+        rx = b_help.left - 8
+
         mode_col = AMBER if (ctrl.is_config_a_m3 or ctrl.is_config_a_m7) else MINT
-        b_mode = pg.Rect(rx - 196, by, 196, bh)
+        b_mode = pg.Rect(rx - 184, by, 184, bh)
         self._add_btn(surf, mouse_pos, b_mode, "toggle_package", f"[Tab] {ctrl.mode_summary}", active=True, accent=mode_col, font_size=11)
         rx = b_mode.left - 8
 
-        b_acad = pg.Rect(rx - 122, by, 122, bh)
+        b_acad = pg.Rect(rx - 114, by, 114, bh)
         self._add_btn(surf, mouse_pos, b_acad, "open_academic", "[F1] Akademik", accent=CYAN, font_size=11)
         rx = b_acad.left - 8
 
-        b_lab = pg.Rect(rx - 108, by, 108, bh)
+        b_lab = pg.Rect(rx - 100, by, 100, bh)
         self._add_btn(surf, mouse_pos, b_lab, "open_lab", "[L] Lab A/B", accent=GOLD, font_size=11)
         rx = b_lab.left - 8
 
-        b_map = pg.Rect(rx - 94, by, 94, bh)
+        b_map = pg.Rect(rx - 86, by, 86, bh)
         self._add_btn(surf, mouse_pos, b_map, "open_map", "[M] Peta", accent=MINT, font_size=11)
 
     def _draw_right_panel(

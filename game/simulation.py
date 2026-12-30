@@ -148,6 +148,14 @@ class MissionController:
         self.speed = max(MIN_SPEED, min(MAX_SPEED, self.speed + delta_v))
         self.recompute_prediction()
 
+    def set_aim(self, angle_deg: float, speed: float) -> None:
+        """Set sudut dan laju secara bersamaan (mis. dari bidikan mouse di arena)."""
+        if self.in_flight:
+            return
+        self.angle_deg = max(MIN_ANGLE_DEG, min(MAX_ANGLE_DEG, angle_deg))
+        self.speed = max(MIN_SPEED, min(MAX_SPEED, speed))
+        self.recompute_prediction()
+
     def apply_proposal_preset(self) -> None:
         if self.in_flight:
             return
