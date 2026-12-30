@@ -1,0 +1,78 @@
+==============================================================================================
+HASIL UJI VERIFIKASI NUMERIK & BENCHMARK — AETHER INTERCEPTOR
+==============================================================================================
+Mata Kuliah  : 25TI3101 Komputasi Numerik (Praktikum) — D-4 Teknik Informatika POLBAN
+Mahasiswa    : Nauval Khairiyan (NIM 241524021 · Kelas 3A · Proyek Individu)
+Topik 1      : Modul 3 (CPMK3) — Persamaan Nirlanjar (Metode Biseksi)
+Topik 2      : Modul 7 (CPMK5) — Solusi PDB 2D (Metode Runge-Kutta Orde 4)
+Lingkungan   : Python 3.13.3 (Windows 11)
+Dibuat pada  : 2026-12-30 19:25:23
+
+----------------------------------------------------------------------------------------------
+BAGIAN A. VERIFIKASI MODUL 3 — METODE BISEKSI (KASUS ACUAN PROPOSAL MISI 01)
+----------------------------------------------------------------------------------------------
+Parameter tetap  : g = 10.0 m/s^2, gamma = 0.20 s^-1, wx = +10.0 m/s
+Keadaan awal     : u0 = (0, 0, 30, 40) [v0 = 50,0 m/s, theta = 53,130102 deg], y_target = 0,0 m
+Waktu puncak     : t_peak = 5*ln(1,8) = 2.938933325 s  (y_peak = 53.053334 m)
+Interval apit    : [2.938933325, 6.938933325] s (lebar awal = 4,0 s)
+Akar acuan eksak : t* = 6.591869700 s,  x(t*) = 139.161694 m  (tol = 1e-14 s)
+
+1) Jejak Iterasi Konfigurasi A (tol = 0,5 s — Cocok Hitung Manual Proposal):
+Iter |         a (s) |         b (s) |       mid (s) |  (b-a)/2 (s) |    f(mid) (m)
+----------------------------------------------------------------------------------
+   0 |   2.938933325 |   6.938933325 |   4.938933325 |  2.000000000 |    +35.473322
+   1 |   4.938933325 |   6.938933325 |   5.938933325 |  1.000000000 |    +15.850425
+   2 |   5.938933325 |   6.938933325 |   6.438933325 |  0.500000000 |     +3.907008
+Hasil M3 Konfig A: t_A = 6.438933325 s, x_pred = 136.801261 m, |dt| = 0.152936375 s, |dx| = 2.360433 m
+
+2) Tabel Uji Konvergensi Modul 3 (Multi-Toleransi epsilon):
+Toleransi (s) | Iter | 1/2 Lebar (s) |   Akar t* (s) |      |dt| (s) |      |dx| (m) | Reticle
+----------------------------------------------------------------------------------------------
+     5.00e-01 |    2 |  5.000000e-01 |   6.438933325 |  1.529364e-01 |  2.360433e+00 | MELESET (>1,5 m)
+     1.00e-02 |    8 |  7.812500e-03 |   6.587370825 |  4.498875e-03 |  6.907487e-02 | LOCK (<=1,5 m)
+     1.00e-04 |   15 |  6.103516e-05 |   6.591826391 |  4.330881e-05 |  6.648520e-04 | LOCK (<=1,5 m)
+     1.00e-05 |   18 |  7.629395e-06 |   6.591864538 |  5.161841e-06 |  7.924151e-05 | LOCK (<=1,5 m)
+     1.00e-08 |   28 |  7.450581e-09 |   6.591869701 |  1.410960e-09 |  2.166018e-08 | LOCK (<=1,5 m)
+
+----------------------------------------------------------------------------------------------
+BAGIAN B. VERIFIKASI MODUL 7 — METODE RUNGE-KUTTA ORDE 4 (2D)
+----------------------------------------------------------------------------------------------
+1) Verifikasi 1 Langkah Hitung Manual (h = 1,0 s dari u0 = (0, 0, 30, 40)):
+   k1 = ( 30.000000,  40.000000,  -4.000000, -18.000000)
+   k2 = ( 28.000000,  31.000000,  -3.600000, -16.200000)
+   k3 = ( 28.200000,  31.900000,  -3.640000, -16.380000)
+   k4 = ( 26.360000,  23.620000,  -3.272000, -14.724000)
+   u1 (RK4)   = ( 28.126667,  31.570000,  26.374667,  23.686000)
+   u1 (Eksak) = ( 28.126925,  31.571161,  26.374615,  23.685768)
+   Galat posisi Euclidean t = 1,0 s : 0.001189439 m
+
+2) Tabel Uji Konvergensi RK4 & Pembuktian Empiris Orde O(h^4) (Evaluasi pada t = 4,0 s):
+ h (s) | Step(4s) |     E(4s) (m) |  Orde p | Step Full |   x_hit (m) |  |dx_hit| (m) |     E_max (m)
+----------------------------------------------------------------------------------------------
+  2.00 |        2 |  4.941486e-02 |     —   |         4 |  137.669840 |  1.491853e+00 |  1.863892e+00
+  1.00 |        4 |  2.611124e-03 |   4.242 |         7 |  138.670365 |  4.913282e-01 |  6.165938e-01
+  0.50 |        8 |  1.501021e-04 |   4.121 |        14 |  139.091552 |  7.014149e-02 |  8.818808e-02
+  0.25 |       16 |  8.997855e-06 |   4.060 |        27 |  139.133486 |  2.820735e-02 |  3.547132e-02
+  0.05 |       80 |  1.392429e-08 |   4.021 |       132 |  139.161022 |  6.713312e-04 |  8.443151e-04
+Orde empiris asimtotik (h: 0,25 -> 0,05 s) : p = 4.0207  (teoritis RK4 = 4,0000)
+
+----------------------------------------------------------------------------------------------
+BAGIAN C. RINGKASAN PERCOBAAN TERKENDALI (UBAH 1 PARAMETER PADA 1 WAKTU — MISI 01)
+----------------------------------------------------------------------------------------------
+Modul 3 Konfig A (eps=0,5 s,  h=0,05 s) : iter= 2, t*=6.438933325 s, |dx|=2.360433 m -> Reticle MELESET
+Modul 3 Konfig B (eps=1e-5 s, h=0,05 s) : iter=18, t*=6.591864538 s, |dx|=0.000079 m -> Reticle LOCK
+Modul 7 Konfig A (h=2,0 s,  eps=1e-5 s) : step=  4, x_hit=137.669840 m, |dx|=1.491853 m, E_max=1.863892 m
+Modul 7 Konfig B (h=0,05 s, eps=1e-5 s) : step=132, x_hit=139.161022 m, |dx|=0.000671 m, E_max=0.000844 m
+
+----------------------------------------------------------------------------------------------
+BAGIAN D. PENGUJIAN INTEGRASI SELURUH 5 SEKTOR MISI (PAKET A vs PAKET B)
+----------------------------------------------------------------------------------------------
+Misi                       |   Target (x,y) | Offset A (m) | Status A   | Offset B (m) | E_max B (m) | Status B
+----------------------------------------------------------------------------------------------
+MISI 01 Sektor Angin Timur |  (139.16, 0.0) |       1.4902 | DIRECT HIT |     0.001022 |    0.000844 | DIRECT HIT (3*)
+MISI 02 Lembah Angin Sakal |  ( 79.18, 0.0) |       0.4747 | DIRECT HIT |     0.004590 |    0.000856 | DIRECT HIT (3*)
+MISI 03 Menara Suar Tinggi |  (125.22,18.0) |       0.9237 | DIRECT HIT |     0.004099 |    0.000768 | DIRECT HIT (3*)
+MISI 04 Atmosfer Pekat Aet |  ( 85.19, 0.0) |       0.6260 | DIRECT HIT |     0.002549 |    0.000591 | DIRECT HIT (3*)
+MISI 05 Koridor Badai Arun |  (139.70,12.0) |       1.2365 | DIRECT HIT |     0.004871 |    0.000155 | DIRECT HIT (3*)
+==============================================================================================
+STATUS VERIFIKASI: SELURUH PARAMETER, MANUAL, KONVERGENSI O(h^4), DAN 5 MISI LULUS.

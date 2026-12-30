@@ -672,13 +672,14 @@ class AcademicOverlay(_BaseUI):
             self._mtxt(surf, f"{r.max_error:.6e}", box.left + 888, ry + 2, 12, col)
 
         # Summary verification footer ribbon
+        last_p = orders[-1] if orders else 0.0
         avg_p = sum(orders) / len(orders) if orders else 0.0
         foot = pg.Rect(box.left + 12, box.bottom - 54, box.w - 24, 42)
         pg.draw.rect(surf, (14, 34, 46), foot, border_radius=8)
         pg.draw.rect(surf, VIOLET, foot, 1, border_radius=8)
         self._txt(
             surf,
-            f"VERIFIKASI TEORITIS:  Orde empiris rata-rata RK4 p = ln(E1/E2)/ln(h1/h2) = {fmt_dec(avg_p, 3)} ≈ 4,000  (terbukti O(h⁴): perkecil h 2x → galat turun ~16x!)",
+            f"VERIFIKASI TEORITIS:  Orde asimtotik RK4 p = {fmt_dec(last_p, 3)} ≈ 4,000 (rata-rata {fmt_dec(avg_p, 3)}) → terbukti O(h⁴): perkecil h 2x, galat turun ~16x!",
             foot.left + 14,
             foot.top + 6,
             12,
