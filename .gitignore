@@ -13,6 +13,7 @@ env/
 
 # Runtime local save & temporary files
 saves/
+.vscode/
 *.log
 .DS_Store
 Thumbs.db
